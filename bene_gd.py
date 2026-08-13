@@ -1,6 +1,8 @@
 import streamlit as st
 import pandas as pd
 import openpyxl
+from openpyxl.utils import get_column_letter
+import re
 from docxtpl import DocxTemplate
 from datetime import datetime
 import json
@@ -99,7 +101,7 @@ with col_upload2:
     st.subheader("2. Dados Beneficiárias (Informações Fornecidas por E-mail)")
     arquivo_excel2 = st.file_uploader("Selecione o Excel (ASSOCIACAO...)", type=["xlsx", "xls"])
 
-val_uc_geradora = ""
+val_uc_geradora = "39051201230"
 if arquivo_excel2 is not None:
     try:
         xls_temp = pd.ExcelFile(arquivo_excel2)
@@ -113,22 +115,20 @@ if arquivo_excel2 is not None:
 
 with col_dados:
     st.subheader("3. Dados da Unidade Consumidora (UC) e Inspeção")
-    
-    # Valores de exemplo em PLACEHOLDER (esmaecidos, somem ao clicar/digitar)
-    uc_geradora_input = st.text_input("Nº da Unidade Consumidora GERADORA", value=val_uc_geradora, placeholder="Ex: 39051201230")
-    num_inspecao = st.text_input("Nº da Inspeção / NS", value="", placeholder="Ex: 196126605 ou INSIRA SEU VALOR")
-    motivo_revisao = st.text_input("Motivo da Revisão", value="", placeholder="Ex: Procedimento Irregular na Medição")
-    endereco_cliente = st.text_input("Endereço do Cliente", value="", placeholder="Ex: RUA EXEMPLO, 123 - BAIRRO - CIDADE/UF - CEP: 00000-000")
+    uc_geradora_input = st.text_input("Nº da Unidade Consumidora GERADORA", value=val_uc_geradora)
+    num_inspecao = st.text_input("Nº da Inspeção / NS", value="INSIRA SEU VALOR")
+    motivo_revisao = st.text_input("Motivo da Revisão", value="DESCREVA O MOTIVO DA REVISÃO AQUI")
+    endereco_cliente = st.text_input("Endereço do Cliente", value="RUA EXEMPLO, 123 - BAIRRO - CIDADE/UF - CEP: 00000-000")
     
     c1, c2 = st.columns(2)
     with c1:
         fase = st.selectbox("Fase", ["BIFASICO", "MONOFASICO", "TRIFASICO"])
         custo_adm = st.number_input("Custo Administrativo (R$)", value=0.0, format="%.2f")
-        data_inspecao = st.text_input("Data da Inspeção", value="", placeholder="Ex: 28.05.2026")
+        data_inspecao = st.text_input("Data da Inspeção", value="28.05.2026")
     with c2:
-        classe_consumo = st.text_input("Classe de Consumo", value="", placeholder="Ex: Residencial pleno")
+        classe_consumo = st.text_input("Classe de Consumo", value="Residencial pleno")
         correcao_monetaria = st.number_input("Correção Monetária (R$)", value=0.0, format="%.2f")
-        vencimento_carta = st.text_input("Vencimento da Carta", value="", placeholder="Ex: 29.09.2023")
+        vencimento_carta = st.text_input("Vencimento da Carta", value="29.09.2023")
 
 # -----------------------------------------------------------------------------
 # 4. LEITURA, FILTRO DE BENEFICIÁRIA E SELEÇÃO DE CICLOS INTERATIVA
@@ -181,16 +181,17 @@ if arquivo_csv is not None and arquivo_excel2 is not None:
         with col_ben2:
             st.subheader("5. Seleção de Ciclos (Tabela Interativa)")
             
-            # Checkbox para alternar exibição de consumos zerados
+            # Opção para alternar entre mostrar/ocultar ciclos com consumo zerado
             exibir_zerados = st.checkbox("👁️ Exibir todos os ciclos (incluindo consumos zerados)", value=False)
 
             df_tabela_selecao = df_csv[['CICLO', 'DATA_INICIAL', 'DATA_FINAL', 'QUANTIDADE_FATURADO']].copy()
-            df_tabela_selecao['Incluir'] = df_tabela_selecao['QUANTIDADE_FATURADO'] > 0
+            df_tabela_selecao['Incluir'] = df_tabela_selecao['QUANTIDADE_FATURADO'] > 0  # Pre-marca onde tem consumo
 
-            # Oculta consumos zerados se desmarcado
+            # Oculta consumos zerados/vazios quando o checkbox está desmarcado
             if not exibir_zerados:
                 df_tabela_selecao = df_tabela_selecao[df_tabela_selecao['QUANTIDADE_FATURADO'] > 0]
 
+            # Renderiza como tabela interativa editável com checkboxes
             df_editado = st.data_editor(
                 df_tabela_selecao,
                 column_config={
@@ -248,46 +249,56 @@ if arquivo_csv is not None and arquivo_excel2 is not None:
 
                     ws = wb['Planilha1']
 
+                    # Captura os rótulos (labels) fixos do template nas linhas padrão (serão realocados)
+                    def _ler_label(col, row):
+                        try:
+                            val = ws[f"{col}{row}"].value
+                            return val if val is not None else ""
+                        except Exception:
+                            return ""
+
+                    template_labels = {
+                        ('E', 33): _ler_label('E', 33),
+                        ('E', 34): _ler_label('E', 34),
+                        ('E', 35): _ler_label('E', 35),
+                        ('E', 36): _ler_label('E', 36),
+                        ('K', 33): _ler_label('K', 33),
+                        ('K', 34): _ler_label('K', 34),
+                        ('K', 39): _ler_label('K', 39),
+                    }
+
                     cliente_nome = str(df_filtrado['NOMECLIENTE'].iloc[-1])
                     uc_numero = str(df_filtrado['UC'].iloc[-1])
 
-                    # Tratamento de fallbacks para campos deixados em branco no formulário
-                    num_inspecao_val = num_inspecao.strip() if num_inspecao.strip() else "INSIRA SEU VALOR"
-                    motivo_revisao_val = motivo_revisao.strip() if motivo_revisao.strip() else "DESCREVA O MOTIVO DA REVISÃO AQUI"
-                    endereco_cliente_val = endereco_cliente.strip() if endereco_cliente.strip() else "RUA EXEMPLO, 123 - BAIRRO - CIDADE/UF - CEP: 00000-000"
-                    data_inspecao_val = data_inspecao.strip() if data_inspecao.strip() else "28.05.2026"
-                    classe_consumo_val = classe_consumo.strip() if classe_consumo.strip() else "Residencial pleno"
-                    vencimento_carta_val = vencimento_carta.strip() if vencimento_carta.strip() else "29.09.2023"
-                    uc_geradora_val = uc_geradora_input.strip() if uc_geradora_input.strip() else val_uc_geradora
-
-                    # 1. Limpa a tabela de ciclos (linhas 16 a 24)
-                    for r in range(16, 25):
+                    # 1. Limpa a tabela de ciclos (área dinâmica a partir da linha 16)
+                    START_ROW = 16
+                    TEMPLATE_ROWS = 9
+                    total_ciclos = len(df_filtrado)
+                    clear_until = START_ROW + max(TEMPLATE_ROWS, total_ciclos) + 2
+                    for r in range(START_ROW, clear_until + 1):
                         for col_letra in ['B', 'C', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M']:
                             escrever_celula(ws, f'{col_letra}{r}', None)
 
                     # 2. Cabeçalho e Dados Cadastrais
-                    escrever_celula(ws, 'M3', num_inspecao_val)
+                    escrever_celula(ws, 'M3', num_inspecao)
                     escrever_celula(ws, 'D7', uc_numero)
                     escrever_celula(ws, 'G7', cliente_nome)
-                    escrever_celula(ws, 'D8', endereco_cliente_val)
-                    escrever_celula(ws, 'E9', classe_consumo_val)
+                    escrever_celula(ws, 'D8', endereco_cliente)
+                    escrever_celula(ws, 'E9', classe_consumo)
                     escrever_celula(ws, 'K9', fase)
-                    escrever_celula(ws, 'E11', motivo_revisao_val)
+                    escrever_celula(ws, 'E11', motivo_revisao)
 
                     dt_ini_global = str(df_filtrado['DATA_INICIAL'].iloc[0])
                     dt_fim_global = str(df_filtrado['DATA_FINAL'].iloc[-1])
                     escrever_celula(ws, 'D12', f"{dt_ini_global} a {dt_fim_global}")
                     escrever_celula(ws, 'K12', str(len(df_filtrado)))
 
-                    # 3. Preenchimento estrito da Tabela de Cálculo (linhas 16 a 24)
-                    linha_atual = 16
+                    # 3. Preenchimento da Tabela de Cálculo (começa em START_ROW e expande conforme necessário)
+                    linha_atual = START_ROW
                     total_kwh_diferenca = 0.0
                     total_valor_consumo = 0.0
 
                     for _, row in df_filtrado.iterrows():
-                        if linha_atual > 24:
-                            break
-
                         mes_ano = row['CICLO']
                         ano_ciclo = str(row['ANO_REF'])
                         data_ini = str(row.get('DATA_INICIAL', ''))
@@ -322,13 +333,47 @@ if arquivo_csv is not None and arquivo_excel2 is not None:
 
                         linha_atual += 1
 
-                    # 4. PREENCHIMENTO ESTRITO NA LINHA 25/26 - TOTAL POR ESPECIFICAÇÃO
-                    escrever_celula(ws, 'B25', "TOTAL POR ESPECIFICAÇÃO")
-                    escrever_celula(ws, 'B26', "Compensação créditos")
-                    escrever_celula(ws, 'E26', "kWh")
-                    escrever_celula(ws, 'F26', "=SUMIF($C$16:$D$24,B26,$K$16:$K$24)")
+                    # linha_atual agora aponta para a próxima linha disponível após os ciclos
+                    linha_fim = linha_atual - 1
 
-                    # 5. LANÇAMENTOS DA FATURA
+                    # 4. PREENCHIMENTO: Posicionamento fixo parcial e somatórios
+                    # Garantir que 'TOTAL POR ESPECIFICAÇÃO' fique na linha 55 (ou abaixo dos ciclos se necessário)
+                    desired_totals_row = 55
+                    if linha_fim >= desired_totals_row:
+                        totals_start = linha_fim + 2
+                    else:
+                        totals_start = desired_totals_row
+
+                    # Escreve título centralizado e em negrito na linha totals_start
+                    from openpyxl.styles import Font, Alignment
+
+                    escrever_celula(ws, f'B{totals_start}', "TOTAL POR ESPECIFICAÇÃO")
+                    try:
+                        ws.merge_cells(start_row=totals_start, start_column=2, end_row=totals_start, end_column=12)
+                    except Exception:
+                        pass
+                    cell_title = ws[f'B{totals_start}']
+                    cell_title.font = Font(bold=True)
+                    cell_title.alignment = Alignment(horizontal='center')
+
+                    # Linha para 'Compensação créditos' permanece logo abaixo do título
+                    escrever_celula(ws, f'B{totals_start+1}', "Compensação créditos")
+
+                    # Coloca o rótulo 'kWh' na linha 36 (fixo) e soma total de QUANTIDADE_FATURADO em F36
+                    try:
+                        escrever_celula(ws, 'E36', 'kWh')
+                        escrever_celula(ws, 'F36', f"{total_kwh_diferenca:,.0f}")
+                    except Exception:
+                        pass
+
+                    # Ajusta também a fórmula SUMIF para a faixa dinâmica dos ciclos, se quiser manter na área de totals_start
+                    try:
+                        escrever_celula(ws, f'F{totals_start+1}', f"=SUMIF($C${START_ROW}:$D${linha_fim},B{totals_start+1},$K${START_ROW}:$K${linha_fim})")
+                    except Exception:
+                        pass
+
+                    # 5. LANÇAMENTOS DA FATURA (ajusta linhas relativas conforme o deslocamento)
+                    shift = totals_start - 25
                     ultimo_ano = str(df_filtrado['ANO_REF'].iloc[-1])
                     config_ultimo_ano = configs_salvas.get(ultimo_ano, configs_salvas["2026"])
 
@@ -337,14 +382,149 @@ if arquivo_csv is not None and arquivo_excel2 is not None:
                     valor_icms = round(total_valor_consumo * (config_ultimo_ano["ICMS"] / 100), 2)
                     valor_total_fatura = round(total_valor_consumo + valor_pis + valor_cofins + valor_icms + custo_adm + correcao_monetaria, 2)
 
-                    escrever_celula(ws, 'F33', formatar_moeda_br(total_valor_consumo))
-                    escrever_celula(ws, 'F34', formatar_moeda_br(valor_cofins))
-                    escrever_celula(ws, 'F35', formatar_moeda_br(custo_adm))
-                    escrever_celula(ws, 'F36', formatar_moeda_br(correcao_monetaria))
-                    
-                    escrever_celula(ws, 'L33', formatar_moeda_br(valor_pis))
-                    escrever_celula(ws, 'L34', formatar_moeda_br(valor_icms))
-                    escrever_celula(ws, 'L39', formatar_moeda_br(valor_total_fatura))
+                    # Reposiciona também os rótulos associados, copiando do template original quando possível
+                    # Rótulos da coluna E (consumo / confins / custo admin / correcao)
+                    escrever_celula(ws, f'E{33+shift}', template_labels.get(('E', 33), 'CONSUMO'))
+                    escrever_celula(ws, f'E{34+shift}', template_labels.get(('E', 34), 'VALOR DO COFINS'))
+                    escrever_celula(ws, f'E{35+shift}', template_labels.get(('E', 35), 'CUSTO ADMINISTRATIVO'))
+                    escrever_celula(ws, f'E{36+shift}', template_labels.get(('E', 36), 'CORREÇÃO MONETÁRIA'))
+
+                    # Rótulos da coluna K (PIS / ICMS). Não sobrescrever rótulos como VALOR DO EQUIPAMENTO.
+                    escrever_celula(ws, f'K{33+shift}', template_labels.get(('K', 33), 'VALOR DO PIS'))
+                    escrever_celula(ws, f'K{34+shift}', template_labels.get(('K', 34), 'VALOR DO ICMS'))
+
+                    # Agora escreve os valores nas colunas previstas (F e L), mantendo alinhamento com os rótulos
+                    # Localiza a seção "LANÇAMENTOS DA FATURA" e as colunas "Descrição" e "Valor (R$)"
+                    def _find_cell_by_text(sheet, text):
+                        kw = re.sub(r"\s+", " ", str(text).strip()).upper()
+                        for row in sheet.iter_rows(min_row=1, max_row=sheet.max_row, max_col=sheet.max_column):
+                            for cell in row:
+                                try:
+                                    if cell.value and kw in str(cell.value).upper():
+                                        return cell
+                                except Exception:
+                                    continue
+                        return None
+
+                    lanc_cell = _find_cell_by_text(ws, 'LANÇAMENTOS DA FATURA')
+                    left_desc_col = None
+                    left_val_col = None
+                    right_desc_col = None
+                    right_val_col = None
+                    labels_start_row = None
+
+                    if lanc_cell:
+                        header_row = lanc_cell.row
+                        # procura 'Descrição' na linha abaixo do header
+                        for c in range(1, ws.max_column + 1):
+                            v = ws.cell(row=header_row + 1, column=c).value
+                            if v and 'DESCRI' in str(v).upper():
+                                left_desc_col = c
+                                left_val_col = c + 1
+                                break
+                        # procura segunda ocorrência de 'Descrição' à direita
+                        if left_desc_col:
+                            for c in range(left_desc_col + 2, ws.max_column + 1):
+                                v = ws.cell(row=header_row + 1, column=c).value
+                                if v and 'DESCRI' in str(v).upper():
+                                    right_desc_col = c
+                                    right_val_col = c + 1
+                                    break
+                        labels_start_row = header_row + 2
+
+                    # Listas à esquerda e direita
+                    left_pairs = [
+                        ("CONSUMO", formatar_moeda_br(total_valor_consumo)),
+                        ("VALOR DO COFINS", formatar_moeda_br(valor_cofins)),
+                        ("CUSTO ADMINISTRATIVO", formatar_moeda_br(custo_adm)),
+                        ("CORREÇÃO MONETÁRIA", formatar_moeda_br(correcao_monetaria)),
+                    ]
+                    right_pairs = [
+                        ("VALOR DO PIS", formatar_moeda_br(valor_pis)),
+                        ("VALOR DO ICMS", formatar_moeda_br(valor_icms)),
+                        ("VALOR TOTAL DA FATURA", formatar_moeda_br(valor_total_fatura)),
+                    ]
+
+                    placed = { }
+
+                    if left_desc_col and labels_start_row:
+                        r = labels_start_row
+                        for label, val in left_pairs:
+                            escrever_celula(ws, f"{get_column_letter(left_desc_col)}{r}", label)
+                            escrever_celula(ws, f"{get_column_letter(left_val_col)}{r}", val)
+                            placed[label] = True
+                            r += 1
+
+                    if right_desc_col and labels_start_row:
+                        r = labels_start_row
+                        for label, val in right_pairs:
+                            escrever_celula(ws, f"{get_column_letter(right_desc_col)}{r}", label)
+                            escrever_celula(ws, f"{get_column_letter(right_val_col)}{r}", val)
+                            placed[label] = True
+                            r += 1
+
+                    # Se não localizou a área de lançamentos, tenta localizar labels isolados e escrever ao lado
+                    def _find_label_cell_anywhere(sheet, keyword):
+                        kw = re.sub(r"\s+", " ", str(keyword).strip()).upper()
+                        for r in sheet.iter_rows(min_row=1, max_row=sheet.max_row, max_col=sheet.max_column):
+                            for cell in r:
+                                try:
+                                    if cell.value and kw in str(cell.value).upper():
+                                        return cell.row, cell.column
+                                except Exception:
+                                    continue
+                        return None
+
+                    # Fallback: write any missing items next to their found labels or to previous fallback positions
+                    for label, val in left_pairs + right_pairs:
+                        if placed.get(label):
+                            continue
+                        found = _find_label_cell_anywhere(ws, label)
+                        if found:
+                            row, col = found
+                            escrever_celula(ws, f"{get_column_letter(col+1)}{row}", val)
+                            placed[label] = True
+
+                    # Último recurso: fallback para as posições relativas calculadas (mantém compatibilidade)
+                    if not placed.get("CONSUMO", False):
+                        escrever_celula(ws, f'F{33+shift}', formatar_moeda_br(total_valor_consumo))
+                    if not placed.get("VALOR DO COFINS", False):
+                        escrever_celula(ws, f'F{34+shift}', formatar_moeda_br(valor_cofins))
+                    if not placed.get("CUSTO ADMINISTRATIVO", False):
+                        escrever_celula(ws, f'F{35+shift}', formatar_moeda_br(custo_adm))
+                    if not placed.get("CORREÇÃO MONETÁRIA", False):
+                        escrever_celula(ws, f'F{36+shift}', formatar_moeda_br(correcao_monetaria))
+
+                    if not placed.get("VALOR DO PIS", False):
+                        escrever_celula(ws, f'L{33+shift}', formatar_moeda_br(valor_pis))
+                    if not placed.get("VALOR DO ICMS", False):
+                        escrever_celula(ws, f'L{34+shift}', formatar_moeda_br(valor_icms))
+                    # VALOR TOTAL DA FATURA: procura o rótulo exato no template e escreve ao lado; se não encontrado, usa fallback L49
+                    if not placed.get("VALOR TOTAL DA FATURA", False):
+                        found_total = _find_label_cell_anywhere(ws, 'VALOR TOTAL DA FATURA')
+                        if found_total:
+                            row, col = found_total
+                            escrever_celula(ws, f"{get_column_letter(col+1)}{row}", formatar_moeda_br(valor_total_fatura))
+                        else:
+                            # fallback para linha 49 coluna L
+                            escrever_celula(ws, f'L49', formatar_moeda_br(valor_total_fatura))
+
+                    # --- Forçar posicionamento final conforme solicitado pelo usuário ---
+                    # Valores fixos em coluna F
+                    escrever_celula(ws, f'F{33+shift}', formatar_moeda_br(total_valor_consumo))
+                    escrever_celula(ws, f'F{34+shift}', formatar_moeda_br(valor_cofins))
+                    escrever_celula(ws, f'F{35+shift}', formatar_moeda_br(custo_adm))
+                    escrever_celula(ws, f'F{36+shift}', formatar_moeda_br(correcao_monetaria))
+
+                    # Valores fixos em coluna L
+                    escrever_celula(ws, f'L{33+shift}', formatar_moeda_br(valor_pis))
+                    escrever_celula(ws, f'L{34+shift}', formatar_moeda_br(valor_icms))
+
+                    # Rótulo VALOR DO EQUIPAMENTO em H45
+                    escrever_celula(ws, 'H45', 'VALOR DO EQUIPAMENTO')
+
+                    # Valor total da fatura em L49 (forçado)
+                    escrever_celula(ws, 'L49', formatar_moeda_br(valor_total_fatura))
 
                     # Salvar Excel em Bytes
                     excel_buffer = io.BytesIO()
@@ -356,13 +536,13 @@ if arquivo_csv is not None and arquivo_excel2 is not None:
                     if os.path.exists(nome_modelo_word):
                         doc = DocxTemplate(nome_modelo_word)
                         contexto_word = {
-                            'uc_geradora': uc_geradora_val,
-                            'num_inspecao': num_inspecao_val,
+                            'uc_geradora': uc_geradora_input,
+                            'num_inspecao': num_inspecao,
                             'cliente': cliente_nome,
                             'uc': uc_numero,
-                            'endereco': endereco_cliente_val,
-                            'vencimento': vencimento_carta_val,
-                            'data_inspecao': data_inspecao_val,
+                            'endereco': endereco_cliente,
+                            'vencimento': vencimento_carta,
+                            'data_inspecao': data_inspecao,
                             'consumo_kwh': f"{total_kwh_diferenca:,.0f}".replace(',', '.'),
                             'valor_total': formatar_moeda_br(valor_total_fatura),
                             'periodo_inicio': dt_ini_global,
@@ -391,7 +571,7 @@ if arquivo_csv is not None and arquivo_excel2 is not None:
                 st.download_button(
                     label="📥 Baixar Planilha Excel (.xlsx)",
                     data=st.session_state['excel_buffer'],
-                    file_name=f"PLANILHA DE CALCULO ({uc_ben}).xlsx",
+                    file_name=f"PLANILHA DE CALCULO ({uc_ben}).xlsx",  # NOVO PADRÃO
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 )
 
@@ -400,7 +580,7 @@ if arquivo_csv is not None and arquivo_excel2 is not None:
                     st.download_button(
                         label="📥 Baixar Notificação Word (.docx)",
                         data=st.session_state['word_buffer'],
-                        file_name=f"CARTA IRREGULARIDADE - BENEFICIARIA - ({uc_ben}).docx",
+                        file_name=f"CARTA IRREGULARIDADE - BENEFICIARIA - ({uc_ben}).docx",  # NOVO PADRÃO
                         mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                     )
 
