@@ -1,26 +1,82 @@
 {
     "2023": {
-        "PIS": 1.65,
-        "COFINS": 7.6,
+        "PIS": 1.0982,
+        "COFINS": 5.0844,
         "ICMS": 19.0,
-        "TARIFA": 0.6
+        "TARIFA": 1.255906,
+        "BANDEIRAS": {
+            "01": "Verde",
+            "02": "Verde",
+            "03": "Verde",
+            "04": "Verde",
+            "05": "Verde",
+            "06": "Verde",
+            "07": "Verde",
+            "08": "Verde",
+            "09": "Verde",
+            "10": "Verde",
+            "11": "Verde",
+            "12": "Verde"
+        }
     },
     "2024": {
-        "PIS": 1.65,
-        "COFINS": 7.6,
+        "PIS": 1.0982,
+        "COFINS": 5.0844,
         "ICMS": 19.0,
-        "TARIFA": 0.62
+        "TARIFA": 1.255906,
+        "BANDEIRAS": {
+            "01": "Verde",
+            "02": "Verde",
+            "03": "Verde",
+            "04": "Verde",
+            "05": "Verde",
+            "06": "Verde",
+            "07": "Verde",
+            "08": "Verde",
+            "09": "Verde",
+            "10": "Verde",
+            "11": "Verde",
+            "12": "Verde"
+        }
     },
     "2025": {
-        "PIS": 0.9398,
-        "COFINS": 4.3455,
+        "PIS": 1.0982,
+        "COFINS": 5.0844,
         "ICMS": 19.0,
-        "TARIFA": 0.8494
+        "TARIFA": 1.255906,
+        "BANDEIRAS": {
+            "01": "Verde",
+            "02": "Verde",
+            "03": "Verde",
+            "04": "Verde",
+            "05": "Verde",
+            "06": "Verde",
+            "07": "Verde",
+            "08": "Verde",
+            "09": "Verde",
+            "10": "Verde",
+            "11": "Verde",
+            "12": "Verde"
+        }
     },
     "2026": {
-        "PIS": 0.9398,
-        "COFINS": 4.3455,
+        "PIS": 1.0982,
+        "COFINS": 5.0844,
         "ICMS": 19.0,
-        "TARIFA": 0.89181
+        "TARIFA": 1.255906,
+        "BANDEIRAS": {
+            "01": "Verde",
+            "02": "Verde",
+            "03": "Verde",
+            "04": "Verde",
+            "05": "Verde",
+            "06": "Verde",
+            "07": "Verde",
+            "08": "Verde",
+            "09": "Verde",
+            "10": "Verde",
+            "11": "Verde",
+            "12": "Verde"
+        }
     }
 }
